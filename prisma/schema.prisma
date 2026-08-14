@@ -1,0 +1,322 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- Enums ----------
+
+enum UserRole {
+  CANDIDATE
+  RECRUITER
+  ADMIN
+}
+
+enum WorkMode {
+  REMOTE
+  HYBRID
+  ONSITE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+  TEMPORARY
+}
+
+enum ExperienceLevel {
+  ENTRY
+  MID
+  SENIOR
+  LEAD
+  EXECUTIVE
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  CLOSED
+  REMOVED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  REVIEWING
+  SHORTLISTED
+  INTERVIEW
+  REJECTED
+  HIRED
+}
+
+enum CompanyStatus {
+  PENDING
+  APPROVED
+  DISABLED
+}
+
+enum InterviewType {
+  PHONE
+  VIDEO
+  ONSITE
+  TECHNICAL
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum NotificationType {
+  APPLICATION_SUBMITTED
+  APPLICATION_STATUS_CHANGED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_UPDATED
+  NEW_APPLICATION
+  JOB_APPROVED
+  JOB_REMOVED
+  REPORT_RESOLVED
+  GENERAL
+}
+
+enum ReportTargetType {
+  JOB
+  COMPANY
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+  REJECTED
+}
+
+// ---------- Models ----------
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  avatar    String?
+  role      UserRole @default(CANDIDATE)
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  candidateProfile CandidateProfile?
+  companies        Company[]           @relation("RecruiterCompanies")
+  jobs             Job[]               @relation("RecruiterJobs")
+  applications     Application[]       @relation("CandidateApplications")
+  savedJobs        SavedJob[]
+  jobViews         JobView[]
+  notifications    Notification[]
+  interviews       Interview[]         @relation("CandidateInterviews")
+  reportsFiled     Report[]            @relation("ReporterReports")
+  reportsResolved  Report[]            @relation("ResolverReports")
+
+  @@index([role])
+  @@map("users")
+}
+
+model CandidateProfile {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline   String?
+  bio        String?
+  location   String?
+  phone      String?
+  skills     String[] @default([])
+  experience Json?
+  education  Json?
+  portfolio  String?
+  linkedin   String?
+  resumeUrl  String?
+  profileViews Int    @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("candidate_profiles")
+}
+
+model Company {
+  id          String        @id @default(cuid())
+  name        String
+  slug        String        @unique
+  logo        String?
+  description String?
+  industry    String?
+  location    String?
+  website     String?
+  size        String?
+  benefits    String[]      @default([])
+  culture     String?
+  status      CompanyStatus @default(PENDING)
+  recruiterId String        @unique
+  recruiter   User          @relation("RecruiterCompanies", fields: [recruiterId], references: [id], onDelete: Cascade)
+  jobs        Job[]
+  reports     Report[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status])
+  @@map("companies")
+}
+
+model Job {
+  id               String          @id @default(cuid())
+  title            String
+  slug             String          @unique
+  description      String
+  responsibilities String[]        @default([])
+  requirements     String[]        @default([])
+  qualifications   String[]        @default([])
+  benefits         String[]        @default([])
+  salaryMin        Int?
+  salaryMax        Int?
+  currency         String          @default("USD")
+  location         String
+  workMode         WorkMode        @default(ONSITE)
+  employmentType   EmploymentType  @default(FULL_TIME)
+  experienceLevel  ExperienceLevel @default(MID)
+  industry         String?
+  status           JobStatus       @default(DRAFT)
+  deadline         DateTime?
+  companyId        String
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  recruiterId      String
+  recruiter        User            @relation("RecruiterJobs", fields: [recruiterId], references: [id], onDelete: Cascade)
+  applications     Application[]
+  savedBy          SavedJob[]
+  views            JobView[]
+  interviews       Interview[]
+  reports          Report[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([companyId])
+  @@index([recruiterId])
+  @@index([status])
+  @@index([workMode])
+  @@index([employmentType])
+  @@index([experienceLevel])
+  @@index([location])
+  @@index([createdAt])
+  @@map("jobs")
+}
+
+model Application {
+  id           String            @id @default(cuid())
+  candidateId  String
+  candidate    User              @relation("CandidateApplications", fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId        String
+  job          Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  resumeUrl    String
+  coverLetter  String?
+  portfolio    String?
+  linkedin     String?
+  status       ApplicationStatus @default(APPLIED)
+  appliedAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  interviews   Interview[]
+
+  @@unique([candidateId, jobId])
+  @@index([jobId])
+  @@index([candidateId])
+  @@index([status])
+  @@map("applications")
+}
+
+model SavedJob {
+  id          String   @id @default(cuid())
+  candidateId String
+  candidate   User     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId       String
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([candidateId, jobId])
+  @@index([jobId])
+  @@map("saved_jobs")
+}
+
+model JobView {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+  @@index([userId])
+  @@map("job_views")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model Interview {
+  id            String          @id @default(cuid())
+  applicationId String
+  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  candidateId   String
+  candidate     User            @relation("CandidateInterviews", fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId         String
+  job           Job             @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  scheduledAt   DateTime
+  type          InterviewType   @default(VIDEO)
+  meetingUrl    String?
+  notes         String?
+  status        InterviewStatus @default(SCHEDULED)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([applicationId])
+  @@index([candidateId])
+  @@index([jobId])
+  @@map("interviews")
+}
+
+model Report {
+  id         String           @id @default(cuid())
+  reporterId String
+  reporter   User             @relation("ReporterReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType ReportTargetType
+  jobId      String?
+  job        Job?             @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  companyId  String?
+  company    Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reason     String
+  details    String?
+  status     ReportStatus     @default(PENDING)
+  resolverId String?
+  resolver   User?            @relation("ResolverReports", fields: [resolverId], references: [id], onDelete: SetNull)
+  resolvedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([status])
+  @@index([targetType])
+  @@map("reports")
+}
